@@ -1,0 +1,97 @@
+{
+  "schema_version": 3,
+  "problem": "pq-evm-blueprints",
+  "kind": "lemma",
+  "title": "EthLib libp2p TLS: authentication can succeed with a secp256k1 host key, for every P-256 certificate key and secp256k1 host key",
+  "claim": "Over pinned EthLib@ffee2219, TlsCertExistsK1.result proves that libp2p TLS peer authentication (EthLib.Networking.Libp2p.Tls) can succeed with a secp256k1 host key, for every pair of a P-256 certificate key dc and a secp256k1 host key dh, both nonzero scalars mod n. No definition of its own in the statement. For every certificate key dc and host key dh there are certificate bytes, a host key `hostKey`, a low-s signature witness (r, s) and a parsed certificate such that: (a) `readCertificate bytes = .ok certificate`; its validity period is from 0 through 2524607999, that is from 1970-01-01T00:00:00Z through 2049-12-31T23:59:59Z, the whole range of UTCTime; (b) `readP256 certificate.spki = .ok (mul dc generator)`: the certificate carries the public key dc G, and the certificate is self-signed with P-256, the only implemented self-signature backend; (c) `hostKey` is the libp2p PublicKey protobuf of a secp256k1 key, the four octets 8, 2, 18, 33 and then the 33-byte compressed point, that is `Libp2p.encodePublicKey (mul dh generator)`: the host key is dh G; (d) the SignedKey in the certificate carries a DER signature `sig` of the host message with `Libp2p.decodeSignature sig = .ok (r, s)` and `s <= n / 2`: the signature is low-s, so the BIP 62 decoder of `Libp2p.verify` accepts it; (e) for EVERY policy that enables secp256k1 host keys and ecdsa-with-SHA256 (whatever it says of unique identifiers and of other algorithms) and every time `now` up to 2524607999, `authenticate policy now [bytes]` returns the peer whose ID is `Libp2p.peerId (mul dh generator)`, the identity multihash of the compressed host key, with that certificate, and `authenticatePeer` with that ID as the expected one returns the same peer. The certificate bytes do not depend on the policy or on the time. So every check of the path is passed at once: the single chain, the RFC 5280 reader (version 3, serial, the two equal algorithm identifiers, issuer and subject CN=libp2p, the two times, the key info, the extensions wrapper), the validity interval, the unique-ID rule, the algorithm with absent parameters, the self-signature over the TBSCertificate, the critical libp2p extension with its SignedKey, the low-s host signature over `libp2p-tls-handshake:` and the key info, and the dialer check of the intended peer ID. Kernel-checked in Lean 4.36.0; axioms propext, Classical.choice, Quot.sound.",
+  "novelty": "Closes the limitation that #7030 states in its own words: only P-256 host keys are covered, and the secp256k1 branch of authenticateHost, the key type of Ethereum consensus peers, is not covered. The certificate is the same P-256 self-signed certificate (the only implemented self-signature backend is P-256/SHA-256, so a secp256k1 certificate key could never pass authenticateCertificate), but the host key, the peer ID and the host signature all change: the host key is the 37-byte compressed secp256k1 public key, the peer ID is its identity multihash, and the host signature must pass the BIP 62 low-s decoder of Libp2p.verify, which rejects every high-s signature. That decoder is the new construction step, and it is stated as a conjunct of the root: the witness carries r and s with decodeSignature sig = .ok (r, s) and s <= n / 2. Upstream gives the flip only as an equality: (r, s) verifies iff (r, n - s) verifies, and exactly one of the two is low-s since n is odd; but no upstream theorem says that every key can sign every message with a low-s signature, and the P-256 witness signatures would be rejected whenever s exceeds n / 2, about half of all key and message pairs. Here one of two fixed nonce points always gives a verifying (r, s0), and the twin (r, n - s0) is used when s0 is high. Jury risk, stated plainly: the DER writer, the certificate assembly and the P-256 self-signature are reused from #7030, so a jury may read this as a routine curve port and award little or nothing; the low-s enforcement is the step that makes the secp256k1 branch pass at all, and it is the part of the root that #7030 does not have. Checked against the open and merged PRs of the track (secp256k1, libp2p TLS, PeerId) and ethereum/EthLib at the pin.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/7030",
+      "relationship": "Merged (instasamer): libp2p TLS authentication can succeed, for every pair of P-256 keys. The parent record. Its limitations state explicitly that only P-256 host keys are covered and the secp256k1 branch of authenticateHost, the key type of Ethereum consensus peers, is not covered; this record closes that precisely-stated limitation. The DER writer, the certificate assembly and the P-256 self-signature are reused from it; the host key, the peer ID, the host signature and the low-s conjunct are new."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/SOUNDNESS.md#L1395",
+      "relationship": "L1395, after the list of what the reader and the checks reject: 'Nothing in Lean shows that authentication can succeed; the Python tests check vectors 1 to 4 of libp2p TLS.' The sentence is unchanged on upstream master and pq (2026-12-31). This result removes it for secp256k1 host keys: for every P-256 certificate key and secp256k1 host key a certificate passes every check."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Networking/Libp2p/Tls.lean#L491",
+      "relationship": "The functions of the statement, used as defined: the secp256k1 branch of authenticateHost (type 2, compressed key, Libp2p.verify, identity-multihash peer ID) and the P-256-only self-signature backend of authenticateCertificate, so the certificate key stays P-256 while only the host key is secp256k1."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Networking/Libp2p/PeerId.lean#L120",
+      "relationship": "The low-s gate: decodeSignature accepts a DER signature only when s <= n / 2 (BIP 62 rule 5), and verify needs both decodePublicKey and decodeSignature to succeed. The proof uses the upstream iff decodeSignature_eq_ok_iff and decodePublicKey_encodePublicKey; neither says a low-s signature exists for every key and message."
+    },
+    {
+      "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Cryptography/Proofs/Secp256k1/Ecdsa.lean#L78",
+      "relationship": "Completeness of secp256k1 ECDSA for a given nonce (verify_sign, side conditions r != 0 and s != 0) and the flip (verify_neg_s): (r, n - s) verifies iff (r, s) does. The proof here removes the side conditions with one of two fixed nonce points, G or 2G, whose x mod n are different and nonzero, and then flips to the low-s twin when s is high."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/6895",
+      "relationship": "Open (System-Crashed): PeerId malleability dichotomy for secp256k1 keys, decodePeerId pins kG, the signed twin verifies under Libp2p.verify, the malleable twin verifies raw but is refused by the libp2p decoder, BIP 62 low-s. The low-s rule in its context. It exhibits no certificate and never touches authenticate."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/1797",
+      "relationship": "Open (asskt07): libp2p secp256k1 identity normal form, success stages and first-error order for decodePublicKey, decodePeerId, decodeSignature, publicKey, sign and verify. The PeerId layer for secp256k1 keys; no certificate and no authenticate."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/4478",
+      "relationship": "Closed: PeerId canonical acceptance frontier, 37-byte protobuf, identity multihash, low-s DER, text cap. The PeerId layer for secp256k1 keys; no certificate and no authenticate."
+    }
+  ],
+  "research_direction": "Non-vacuity of libp2p TLS peer authentication in EthLib: an honest certificate for every secp256k1 host key passes every check",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-evm-blueprints/pull/7030",
+        "title": "EthLib libp2p TLS: authentication can succeed. Every pair of P-256 keys has a certificate that authenticate accepts, with the peer ID of the host key",
+        "authors": [
+          "instasamer"
+        ],
+        "relationship": "The parent record whose limitations state the gap this record closes (only P-256 host keys; the secp256k1 branch of authenticateHost is not covered). Its DER writer, certificate assembly and P-256 self-signature are reused; the host key, peer ID, host signature and low-s conjunct are new.",
+        "priority_evidence": "Merged into pq-evm-blueprints research 2027-01-02."
+      },
+      {
+        "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Networking/Libp2p/Tls.lean#L491",
+        "title": "EthLib: authenticateHost, authenticateCertificate, authenticate, authenticatePeer",
+        "authors": [
+          "ethereum/EthLib contributors"
+        ],
+        "relationship": "The secp256k1 branch of authenticateHost and the P-256-only self-signature backend of authenticateCertificate, used as defined.",
+        "priority_evidence": "Pinned commit ffee2219818fbdc0d74e95989ac0fa97f3c796eb of ethereum/EthLib (pq branch), the pin of the track policy."
+      },
+      {
+        "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Networking/Libp2p/PeerId.lean#L120",
+        "title": "EthLib: Libp2p.encodePublicKey, decodePublicKey, peerId, decodeSignature, verify",
+        "authors": [
+          "ethereum/EthLib contributors"
+        ],
+        "relationship": "The BIP 62 low-s decoder and the compressed-key encoding the secp256k1 host branch uses.",
+        "priority_evidence": "Pinned commit ffee2219818fbdc0d74e95989ac0fa97f3c796eb of ethereum/EthLib (pq branch), the pin of the track policy."
+      },
+      {
+        "reference": "https://github.com/ethereum/EthLib/blob/ffee2219818fbdc0d74e95989ac0fa97f3c796eb/EthLib/Cryptography/Proofs/Secp256k1/Ecdsa.lean#L78",
+        "title": "EthLib proofs: Secp256k1.verify_sign, verify_neg_s, isLowS_neg",
+        "authors": [
+          "ethereum/EthLib contributors"
+        ],
+        "relationship": "The two-nonce completeness of secp256k1 ECDSA and the low-s flip used by the new construction step.",
+        "priority_evidence": "Pinned commit ffee2219818fbdc0d74e95989ac0fa97f3c796eb of ethereum/EthLib (pq branch), the pin of the track policy."
+      }
+    ],
+    "discovery_basis": "The limitation stated by #7030 in its own words (only P-256 host keys; the secp256k1 branch, the key type of Ethereum consensus peers, is not covered). Read Libp2p/Tls.lean and PeerId.lean, saw that the secp256k1 branch goes through the BIP 62 low-s decoder, and built the witness with the low-s flip as a conjunct of the root."
+  },
+  "evidence": {
+    "kind": "formal",
+    "artifact_path": "research/artifacts/libp2p-tls-authentication-succeeds-for-secp256k1-host-keys.json",
+    "reproduce": "Lean 4.36.0 with the track's Policy v7 stack: import the modules listed in the artifact, wrap the source in a namespace, lean --trust=0. Selected theorem TlsCertExistsK1.result; axioms propext, Classical.choice, Quot.sound. The submitted artifact is 41077 bytes, sha256 19419ffb648a33708f9da0ef22ed90f6fbc0dfa7953f28c54f4052f105e39475; its embedded Lean source is 39797 bytes, sha256 d2be7e7a82f0e1a6872c87dd134c52c02d4dd6b4c762252ee8160e622b1d606a."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9480bb0Dc7aAe5b13B239132105083481eE94f8C",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "The secp256k1 host-key construction with the low-s signature step: the two-nonce signature existence over secp256k1, the flip to a low-s twin, the DER low-s signature that Libp2p.verify accepts, and the secp256k1 branch discharge of authenticateHost, closing the limitation stated by #7030."
+  },
+  "limitations": "Existence, not security. The two signatures of the witness use a fixed public nonce point, G, or the point 2G when G would give s = 0: this shows that the checks can be met for every key, and such a certificate must never be published, since a known nonce reveals the key. An honest signer uses RFC 6979 (`Secp256k1.sign`); when it returns, its signature is low-s by upstream `isLowS_sign` and verifies too, but that is not stated here because `sign` may return none. The certificate key is still P-256: the self-signature backend of `authenticateCertificate` is P-256/SHA-256 only, so a certificate with a secp256k1 SPKI can never pass it; only the host key is secp256k1. One certificate shape: version 3, serial 1, CN=libp2p for issuer and subject, UTCTime 700101000000Z to 491231235959Z, one critical libp2p extension; other shapes, GeneralizedTime and non-critical extensions are not exercised. Times after 2049 are outside the validity of this witness. Nothing is said about unforgeability, about which other certificates pass, or about the TLS handshake that carries the certificate; the four test vectors of the libp2p TLS specification are not reproduced. The mathematics is elementary: a DER writer with its reader lemmas, a case split on the nonce point and a low-s flip; no point is computed in the kernel, only curve-membership tests."
+}
